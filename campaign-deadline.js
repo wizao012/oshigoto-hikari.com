@@ -10,6 +10,9 @@
 
   const JST_OFFSET = 9 * 60 * 60 * 1000;
   const MAX_TIMEOUT = 2147483647;
+  // The December campaign starts six hours before the normal JST month change.
+  const DECEMBER_SWITCH_AT = Date.parse('2026-11-30T09:00:00Z');
+  const DECEMBER_MONTH_START = Date.parse('2026-11-30T15:00:00Z');
 
   function monthEndJst(value = new Date()) {
     const instant = value instanceof Date ? value.getTime() : new Date(value).getTime();
@@ -26,6 +29,12 @@
     };
   }
 
+  function campaignDeadlineJst(value = new Date()) {
+    const instant = value instanceof Date ? value.getTime() : new Date(value).getTime();
+    return monthEndJst(instant >= DECEMBER_SWITCH_AT && instant < DECEMBER_MONTH_START
+      ? DECEMBER_MONTH_START : value);
+  }
+
   function start(browser) {
     const doc = browser.document;
     let timer = null;
@@ -39,7 +48,7 @@
     function refresh() {
       clearTimer();
       const now = new browser.Date();
-      const deadline = monthEndJst(now);
+      const deadline = campaignDeadlineJst(now);
 
       // Keep each number separate from its styled unit (月 / 日).
       // <time data-campaign-deadline> may contain any number of these hooks.
@@ -63,7 +72,9 @@
 
       // Browsers cap timeout delays at about 24.8 days. Longer months need one
       // intermediate wake-up before the actual midnight-JST month boundary.
-      const delay = Math.min(MAX_TIMEOUT, deadline.nextMonthAt - now.getTime() + 50);
+      const nextRefreshAt = now.getTime() < DECEMBER_SWITCH_AT
+        ? Math.min(deadline.nextMonthAt, DECEMBER_SWITCH_AT) : deadline.nextMonthAt;
+      const delay = Math.min(MAX_TIMEOUT, nextRefreshAt - now.getTime() + 50);
       timer = browser.setTimeout(refresh, Math.max(1, delay));
     }
 
@@ -95,5 +106,5 @@
     };
   }
 
-  return Object.freeze({monthEndJst, start});
+  return Object.freeze({monthEndJst, campaignDeadlineJst, start});
 });
